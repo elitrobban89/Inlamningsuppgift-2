@@ -705,6 +705,40 @@ sql/
 .env.example           # Mall för anslutningsuppgifter
 ```
 
+## Vad gör klasserna?
+
+### `Database.java` – kopplingen till databasen
+
+En hjälpklass som de andra klasserna anropar när de behöver databasen. Den körs inte själv
+(ingen `main`), och allt som har med uppkopplingen att göra finns samlat här.
+
+- **Läser inloggningen** från miljövariabler eller filen `.env` (`DB_URL`, `DB_USER`, `DB_PASSWORD`),
+  så att lösenordet aldrig står i koden. Saknas användare eller lösenord kastas ett tydligt fel.
+- **`getConnection()`** ger en öppen JDBC-`Connection`. Används av `ListPetsJdbc` och `FindPetsJdbc`.
+- **`createEntityManager()`** ger en JPA-`EntityManager`. Hibernate startas bara första gången och
+  återanvänds sedan, eftersom det är långsamt att starta. Används av `Main` och `ListPetsJpa`.
+- **`close()`** stänger Hibernate när programmet är klart.
+
+### `Main.java` – testar att uppkopplingen fungerar
+
+Startpunkten och ett snabbtest. Den ber `Database` om en `EntityManager`, frågar MySQL om version och
+databasnamn (`SELECT VERSION()` och `SELECT DATABASE()`) och skriver ut:
+
+```
+Ansluten till MySQL 26.10.0, databas: vetclinic
+```
+
+Syns den raden är Docker igång, `.env` stämmer och databasen finns – då fungerar även de andra klasserna.
+
+### Övriga klasser
+
+| Klass | Vad den gör |
+|---|---|
+| `Pet.java` | JPA-entitet: ett Java-objekt som motsvarar en rad i tabellen `pet` |
+| `ListPetsJdbc.java` | Listar alla djur med ren JDBC – egen SQL, kolumnerna hämtas för hand |
+| `ListPetsJpa.java` | Listar alla djur med JPA – JPQL-frågan `SELECT p FROM Pet p` ger en `List<Pet>` |
+| `FindPetsJdbc.java` | Söker djur på namn med `PreparedStatement` och `?`, så att SQL-injektion inte fungerar |
+
 ## Kom igång
 
 **Kort version:** starta Docker → fyll databasen med `vetclinic.sql` → kör Java-klasserna i IntelliJ.
