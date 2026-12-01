@@ -707,25 +707,32 @@ sql/
 
 ## Kom igång
 
-### 1. Starta MySQL i Docker
+**Kort version:** starta Docker → fyll databasen med `vetclinic.sql` → kör Java-klasserna i IntelliJ.
+Steg 2 och 3 behövs bara första gången.
 
-Om containern inte redan finns:
+### Steg 1. Starta MySQL i Docker
 
-```bash
-docker run -d --name mysql -p 3306:3306 -e MYSQL_ROOT_PASSWORD=<root-lösenord> mysql:latest
-```
-
-Om den finns men är stoppad:
+Starta **Docker Desktop** och sedan containern:
 
 ```bash
 docker start mysql
 ```
 
-### 2. Skapa databas och användare
+Finns ingen container än (allra första gången) skapar du den i stället:
+
+```bash
+docker run -d --name mysql -p 3306:3306 -e MYSQL_ROOT_PASSWORD=<root-lösenord> mysql:latest
+```
+
+### Steg 2. Skapa en databasanvändare (bara första gången)
+
+Logga in som root:
 
 ```bash
 docker exec -it mysql mysql -uroot -p
 ```
+
+Kör sedan:
 
 ```sql
 CREATE DATABASE IF NOT EXISTS vetclinic CHARACTER SET utf8mb4;
@@ -734,9 +741,9 @@ GRANT ALL PRIVILEGES ON vetclinic.* TO 'vetclinic'@'%';
 FLUSH PRIVILEGES;
 ```
 
-### 3. Lägg in anslutningsuppgifter
+### Steg 3. Skapa filen `.env` (bara första gången)
 
-Kopiera `.env.example` till `.env` i projektroten och fyll i lösenordet:
+Kopiera `.env.example` till `.env` i projektmappen och fyll i lösenordet från steg 2:
 
 ```
 DB_URL=jdbc:mysql://localhost:3306/vetclinic
@@ -744,59 +751,70 @@ DB_USER=vetclinic
 DB_PASSWORD=<lösenord>
 ```
 
-`.env` är gitignorerad – lösenord checkas aldrig in. Värdena kan också sättas som
-miljövariabler, som då går före `.env`.
+Java läser inloggningen härifrån. `.env` finns i `.gitignore`, så lösenordet hamnar aldrig på GitHub.
 
-### 4. Kör programmet
+### Steg 4. Fyll databasen med tabeller och data
 
-Kör `Main` i IntelliJ, eller från terminalen:
-
-```bash
-mvn compile
-mvn dependency:build-classpath -Dmdep.outputFile=target/cp.txt
-java -cp "target/classes;$(cat target/cp.txt)" org.example.vetclinic.Main
-```
-
-(På macOS/Linux används `:` i stället för `;` i classpath.)
-
-Vid lyckad anslutning skrivs t.ex. ut:
-
-```
-Ansluten till MySQL 26.10.0, databas: vetclinic
-```
-
-Programmet måste köras från projektroten så att `.env` hittas.
-
-## Tabeller
-
-Tabellerna och datan skapas av SQL-skriptet [`sql/vetclinic.sql`](sql/vetclinic.sql), inte av Hibernate.
-Kör det mot Docker-containern från projektroten:
+Kör i **Git Bash** från projektmappen:
 
 ```bash
-docker exec -i mysql mysql -uvetclinic -p --force --default-character-set=utf8mb4 < sql/vetclinic.sql
+set -a; source .env; set +a
+docker exec -i -e MYSQL_PWD="$DB_PASSWORD" mysql mysql -u"$DB_USER" --force --default-character-set=utf8mb4 < sql/vetclinic.sql
 ```
 
-`--force` behövs eftersom uppgift 5 innehåller två INSERT som ska misslyckas. Utan `--force` stoppar
-`mysql` vid det första felet.
+- Skriptet raderar databasen och bygger upp den från början, så det går att köra hur många gånger som helst.
+- `--force` behövs eftersom uppgift 5 innehåller två INSERT som **ska** misslyckas. Utan `--force` stannar
+  skriptet vid första felet och uppgift 6 körs aldrig.
 
-Del D (uppgift 9) körs efteråt med [`sql/del_d.sql`](sql/del_d.sql):
+### Steg 5. Kör Java-klasserna
+
+Varje klass med en `main`-metod är ett eget litet program. Öppna klassen i IntelliJ, klicka på den
+**gröna pilen** bredvid `main` och välj **Run**.
+
+| Klass | Uppgift | Det här ska skrivas ut |
+|---|---|---|
+| `Main` | – | `Ansluten till MySQL 26.10.0, databas: vetclinic` |
+| `ListPetsJdbc` | 7 | Alla 5 djur, t.ex. `1 \| 5 \| Rex \| Hund` |
+| `ListPetsJpa` | 7 | Samma 5 djur, plus SQL:en som Hibernate genererar |
+| `FindPetsJdbc` | 8 | Rex hittas – injektionsförsöket `' OR '1'='1` hittar **ingenting** |
+
+Rex ska ha ägare **5** (Gösta Bergling), eftersom uppgift 6 flyttade honom.
+
+`Database.java` och `Pet.java` körs inte själva – de används av klasserna ovan.
+
+### Steg 6. Del D (uppgift 9) – kör sist
 
 ```bash
-docker exec -i mysql mysql -uvetclinic -p --default-character-set=utf8mb4 < sql/del_d.sql
+set -a; source .env; set +a
+docker exec -i -e MYSQL_PWD="$DB_PASSWORD" mysql mysql -u"$DB_USER" --default-character-set=utf8mb4 < sql/del_d.sql
 ```
 
-Den tar bort kolumnen `pet.species`. Java-programmen i uppgift 7–8 fungerar därför bara mot databasen
-före Del D, så kör `vetclinic.sql` igen innan du kör dem.
+> ⚠️ `del_d.sql` tar bort kolumnen `pet.species`, som Java-klasserna läser. Vill du köra Java-klasserna
+> igen efteråt: gör **steg 4** en gång till.
 
-Hibernate kör med `hibernate.hbm2ddl.auto=validate`. Den ändrar alltså aldrig tabellerna, utan kontrollerar
-bara vid start att entiteterna stämmer med dem. En ny entitet läggs till så här:
+### Om något går fel
 
-1. Skapa en klass med `@Entity` och `@Table(name = "...")`, där fälten matchar tabellens kolumner.
-2. Registrera den i `persistence.xml`:
-   ```xml
-   <class>org.example.vetclinic.Pet</class>
-   ```
-3. Kör programmet. Om entiteten inte stämmer med tabellen stoppar Hibernate med ett valideringsfel.
+| Felmeddelande | Orsak | Lösning |
+|---|---|---|
+| `Communications link failure` | MySQL är inte igång | Steg 1 |
+| `DB_USER saknas` | `.env` saknas eller är tom | Steg 3 |
+| `Access denied for user` | Fel användare eller lösenord i `.env` | Kontrollera steg 2 och 3 |
+| `Unknown column 'species'` eller valideringsfel från Hibernate | `del_d.sql` har körts | Steg 4 |
+
+### Bra att veta
+
+- **Tabellerna skapas av SQL-skriptet, inte av Hibernate.** Hibernate körs med
+  `hibernate.hbm2ddl.auto=validate` och kontrollerar bara vid start att entiteterna (t.ex. `Pet`) stämmer
+  med tabellerna.
+- **Ny entitet:** skapa en klass med `@Entity` och `@Table(name = "...")` och registrera den i
+  `persistence.xml` med `<class>org.example.vetclinic.Klassnamn</class>`.
+- **Köra `Main` från terminalen i stället för IntelliJ:**
+  ```bash
+  mvn compile
+  mvn dependency:build-classpath -Dmdep.outputFile=target/cp.txt
+  java -cp "target/classes;$(cat target/cp.txt)" org.example.vetclinic.Main
+  ```
+  (På macOS/Linux används `:` i stället för `;`.) Kör alltid från projektmappen, annars hittas inte `.env`.
 
 ## Visa databasen i IntelliJ
 
