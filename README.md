@@ -269,6 +269,33 @@ Efter `COMMIT` tillhör Rex Gösta Bergling (`owner_id` 5). Övriga djur är of�
 
 **Svar:**
 
+**JPA steg för steg:**
+
+Med JPA arbetar jag med `Pet`-objekt i stället för rader. Varje rad i tabellen `pet` blir ett `Pet`-objekt
+i Java, och Hibernate sköter översättningen mellan databasen och objekten. Delarna byggs upp i den här
+ordningen:
+
+1. **`pom.xml` – beroendet.** `hibernate-core` lägger till Hibernate och drar med sig Jakarta Persistence
+   (`jakarta.persistence`). `mysql-connector-j` är drivrutinen som Hibernate använder för att nå MySQL.
+   ```xml
+   <dependency>
+       <groupId>org.hibernate.orm</groupId>
+       <artifactId>hibernate-core</artifactId>
+       <version>7.4.17.Final</version>
+   </dependency>
+   ```
+2. **`persistence.xml` – inställningarna.** Här finns persistence-uniten `vetclinic`, Hibernate som
+   provider, vilka entiteter som finns och inställningar som SQL-loggning och `validate`.
+3. **`Database.java` – uppkopplingen.** Skapar `EntityManagerFactory` och lämnar ut `EntityManager`.
+   Inloggningen läses från `.env`.
+4. **`Pet.java` – entiteten.** Beskriver med annoteringar hur ett `Pet`-objekt motsvarar en rad i `pet`.
+   Klassen används bara av JPA. JDBC-klasserna läser värdena direkt ur raderna och behöver den inte.
+5. **En klass för uppgiften.** Till sist en klass som gör det som ska göras, och namnet säger vad det är:
+   `ListPetsJpa` listar alla djur med JPA. Den ber `Database` om en `EntityManager`, ställer en fråga
+   mot klassen `Pet` och får tillbaka en lista med färdiga `Pet`-objekt.
+
+Stegen beskrivs mer utförligt nedan.
+
 **Förberedelse i `persistence.xml`:**
 
 SQL-loggningen slås på med två inställningar. `show_sql` gör att Hibernate skriver ut varje SQL-sats
