@@ -374,12 +374,17 @@ String sql = "SELECT pet_id, owner_id, name, species FROM pet";
 try (Connection c = Database.getConnection();
      PreparedStatement stmt = c.prepareStatement(sql);
      ResultSet rs = stmt.executeQuery()) {
+    // %-6s = vänsterjusterat i 6 tecken, %n = radbrytning
+    System.out.printf("%-6s | %-8s | %-6s | %s%n", "pet_id", "owner_id", "name", "species");
     while (rs.next()) {
-        System.out.println(rs.getInt("pet_id") + " | " +
-                rs.getInt("owner_id") + " | " + rs.getString("name") + " | " + rs.getString("species"));
+        System.out.printf("%-6d | %-8d | %-6s | %s%n",
+                rs.getInt("pet_id"), rs.getInt("owner_id"), rs.getString("name"), rs.getString("species"));
     }
 }
 ```
+
+Utskriften görs med `printf` i stället för `println`. Först skrivs en rubrikrad med kolumnnamnen, och
+sedan får varje kolumn en fast bredd (`%-6s`, `%-8d`), så att värdena hamnar rakt under rubrikerna.
 
 SQL:en som skickas till databasen är exakt den jag skrev:
 
@@ -390,11 +395,12 @@ SELECT pet_id, owner_id, name, species FROM pet
 Utskrift (Rex tillhör Gösta, `owner_id` 5, efter transaktionen i uppgift 6):
 
 ```text
-1 | 5 | Rex | Hund
-2 | 1 | Misse | Katt
-3 | 2 | Bella | Hund
-4 | 3 | Pelle | Kanin
-5 | 4 | Gekko | Kronbärande gecko
+pet_id | owner_id | name   | species
+1      | 5        | Rex    | Hund
+2      | 1        | Misse  | Katt
+3      | 2        | Bella  | Hund
+4      | 3        | Pelle  | Kanin
+5      | 4        | Gekko  | Kronbärande gecko
 ```
 
 **Entiteten `Pet`:**
@@ -457,9 +463,11 @@ och `Database.close()` i `finally` stänger Hibernate när programmet är klart.
 ```java
 try (EntityManager em = Database.createEntityManager()) {
     List<Pet> pets = em.createQuery("SELECT p FROM Pet p", Pet.class).getResultList();
+    // %-6s = vänsterjusterat i 6 tecken, %n = radbrytning
+    System.out.printf("%-6s | %-8s | %-6s | %s%n", "pet_id", "owner_id", "name", "species");
     for (Pet pet : pets) {
-        System.out.println(pet.getId() + " | " +
-                pet.getOwnerId() + " | " + pet.getName() + " | " + pet.getSpecies());
+        System.out.printf("%-6d | %-8d | %-6s | %s%n",
+                pet.getId(), pet.getOwnerId(), pet.getName(), pet.getSpecies());
     }
 } finally {
     Database.close();
@@ -484,15 +492,19 @@ from
     pet p1_0
 ```
 
-Utskrift, samma fem djur som med JDBC:
+Utskrift, samma fem djur och samma tabell som med JDBC:
 
 ```text
-1 | 5 | Rex | Hund
-2 | 1 | Misse | Katt
-3 | 2 | Bella | Hund
-4 | 3 | Pelle | Kanin
-5 | 4 | Gekko | Kronbärande gecko
+pet_id | owner_id | name   | species
+1      | 5        | Rex    | Hund
+2      | 1        | Misse  | Katt
+3      | 2        | Bella  | Hund
+4      | 3        | Pelle  | Kanin
+5      | 4        | Gekko  | Kronbärande gecko
 ```
+
+Rubrikraden skrivs med samma kolumnnamn som i JDBC-klassen. JPA ger objekt och inte rader, så
+namnen står direkt i koden. De är samma som i `@Column` i `Pet`.
 
 **Skillnader mellan JDBC och JPA:**
 

@@ -15,9 +15,11 @@ public class ListPetsJdbc {
         try (Connection c = Database.getConnection();
              PreparedStatement stmt = c.prepareStatement(sql);
              ResultSet rs = stmt.executeQuery()) {
+            // %-6s = vänsterjusterat i 6 tecken, %n = radbrytning
+            System.out.printf("%-6s | %-8s | %-6s | %s%n", "pet_id", "owner_id", "name", "species");
             while (rs.next()) {
-                System.out.println(rs.getInt("pet_id") + " | " +
-                        rs.getInt("owner_id") + " | " + rs.getString("name") + " | " + rs.getString("species"));
+                System.out.printf("%-6d | %-8d | %-6s | %s%n",
+                        rs.getInt("pet_id"), rs.getInt("owner_id"), rs.getString("name"), rs.getString("species"));
             }
         }
     }
