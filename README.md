@@ -284,33 +284,63 @@ ordningen:
        <version>7.4.17.Final</version>
    </dependency>
    ```
-2. **`persistence.xml` – inställningarna.** Här finns persistence-uniten `vetclinic`, Hibernate som
-   provider, vilka entiteter som finns och inställningar som SQL-loggning och `validate`.
-3. **`Database.java` – uppkopplingen.** Skapar `EntityManagerFactory` och lämnar ut `EntityManager`.
-   Inloggningen läses från `.env`.
-4. **`Pet.java` – entiteten.** Beskriver med annoteringar hur ett `Pet`-objekt motsvarar en rad i `pet`.
+2. **`Database.java` – inställningarna och uppkopplingen.** JPA konfigureras direkt i Java-kod med
+   `PersistenceConfiguration` (nytt i Jakarta Persistence 3.2), så projektet har ingen `persistence.xml`.
+   Här står persistence-uniten `vetclinic`, Hibernate som provider, vilka entiteter som finns och
+   inställningar som SQL-loggning och `validate`. Klassen skapar `EntityManagerFactory`, lämnar ut
+   `EntityManager` och läser inloggningen från `.env`.
+3. **`Pet.java` – entiteten.** Beskriver med annoteringar hur ett `Pet`-objekt motsvarar en rad i `pet`.
    Klassen används bara av JPA. JDBC-klasserna läser värdena direkt ur raderna och behöver den inte.
-5. **En klass för uppgiften.** Till sist en klass som gör det som ska göras, och namnet säger vad det är:
+4. **En klass för uppgiften.** Till sist en klass som gör det som ska göras, och namnet säger vad det är:
    `ListPetsJpa` listar alla djur med JPA. Den ber `Database` om en `EntityManager`, ställer en fråga
    mot klassen `Pet` och får tillbaka en lista med färdiga `Pet`-objekt.
 
 Stegen beskrivs mer utförligt nedan.
 
-**Förberedelse i `persistence.xml`:**
+**Inställningar med `PersistenceConfiguration` i `Database.java`:**
+
+Det vanliga sättet att konfigurera JPA är filen `persistence.xml`, som läses av
+`Persistence.createEntityManagerFactory("vetclinic")`. Sedan Jakarta Persistence 3.2 går samma sak att
+skriva i Java-kod med `PersistenceConfiguration`. Jag har valt det sättet, så att all konfiguration,
+inloggningen inräknad, finns på ett ställe. Ett stavfel i `Pet.class` blir dessutom ett kompileringsfel
+i stället för ett fel när programmet körs.
+
+```java
+return new PersistenceConfiguration("vetclinic")                              // persistence unit
+        .provider("org.hibernate.jpa.HibernatePersistenceProvider")           // Hibernate gör jobbet
+        .transactionType(PersistenceUnitTransactionType.RESOURCE_LOCAL)       // vi sköter transaktioner själva
+        .managedClass(Pet.class)                                              // entiteterna
+        .property(PersistenceConfiguration.JDBC_DRIVER, "com.mysql.cj.jdbc.Driver")
+        .property(PersistenceConfiguration.JDBC_URL,
+                setting(env, "DB_URL", "jdbc:mysql://localhost:3306/vetclinic"))
+        .property(PersistenceConfiguration.JDBC_USER, setting(env, "DB_USER", null))
+        .property(PersistenceConfiguration.JDBC_PASSWORD, setting(env, "DB_PASSWORD", null))
+        .property("hibernate.show_sql", "true")                               // SQL-loggning
+        .property("hibernate.format_sql", "true")
+        .property("hibernate.hbm2ddl.auto", "validate")                       // SQL-skriptet skapar tabellerna
+        .createEntityManagerFactory();
+```
+
+Varje del i `persistence.xml` har en motsvarighet i koden:
+
+| `persistence.xml`                                        | `PersistenceConfiguration`                                   |
+|----------------------------------------------------------|--------------------------------------------------------------|
+| `<persistence-unit name="vetclinic">`                     | `new PersistenceConfiguration("vetclinic")`                  |
+| `<provider>…HibernatePersistenceProvider</provider>`      | `.provider("org.hibernate.jpa.HibernatePersistenceProvider")` |
+| `transaction-type="RESOURCE_LOCAL"`                       | `.transactionType(PersistenceUnitTransactionType.RESOURCE_LOCAL)` |
+| `<class>org.example.vetclinic.Pet</class>`                | `.managedClass(Pet.class)`                                   |
+| `<property name="jakarta.persistence.jdbc.url" …/>`       | `.property(PersistenceConfiguration.JDBC_URL, …)`            |
+| `<property name="hibernate.show_sql" value="true"/>`      | `.property("hibernate.show_sql", "true")`                    |
+| `Persistence.createEntityManagerFactory("vetclinic")`     | `.createEntityManagerFactory()`                              |
+
+Det är fortfarande standard-JPA: `PersistenceConfiguration` ligger i `jakarta.persistence`, och koden
+importerar inget från Hibernate. Det enda som pekar på Hibernate är providern och `hibernate.*`-inställningarna,
+precis som i XML-filen.
 
 SQL-loggningen slås på med två inställningar. `show_sql` gör att Hibernate skriver ut varje SQL-sats
-som skickas till databasen, och `format_sql` delar upp satsen på flera rader så att den blir lättläst:
+som skickas till databasen, och `format_sql` delar upp satsen på flera rader så att den blir lättläst.
 
-```xml
-<property name="hibernate.show_sql" value="true"/>
-<property name="hibernate.format_sql" value="true"/>
-```
-
-Jag har också ändrat `hibernate.hbm2ddl.auto` från `update` till `validate`:
-
-```xml
-<property name="hibernate.hbm2ddl.auto" value="validate"/>
-```
+Jag har också satt `hibernate.hbm2ddl.auto` till `validate` i stället för `update`.
 
 Tabellerna skapas av SQL-skriptet i Del A och B, med NOT NULL, UNIQUE, CHECK och främmande nycklar.
 Med `update` får Hibernate ändra tabellerna så att de passar entiteterna. Om ett fält i `Pet` hade fel namn
@@ -409,10 +439,10 @@ djuret läggs in. `@Column(name = "owner_id")` behövs eftersom Java-fältet het
 medan kolumnen heter `owner_id`. Hibernate kräver en tom konstruktor för att kunna skapa `Pet`-objekt när
 den läser rader från databasen.
 
-Entiteten registreras i `persistence.xml`, annars känner Hibernate inte till den:
+Entiteten registreras i `Database.java`, annars känner Hibernate inte till den:
 
-```xml
-<class>org.example.vetclinic.Pet</class>
+```java
+.managedClass(Pet.class)
 ```
 
 Eftersom `hbm2ddl.auto` är `validate` kontrollerar Hibernate vid start att `Pet` stämmer med tabellen
@@ -477,6 +507,7 @@ Utskrift, samma fem djur som med JDBC:
 | Läsa ett värde           | `rs.getString("name")` med kolumnnamnet som text        | `pet.getName()`, en vanlig metod                                |
 | Koppling kolumn ↔ fält   | Görs för hand i koden                                  | Görs av annoteringarna i `Pet`                                  |
 | Se SQL:en                | Står direkt i koden                                    | Syns bara med SQL-loggning (`show_sql`)                         |
+| Konfiguration            | URL, användare och lösenord till `getConnection()`     | `PersistenceConfiguration` i `Database.java`: provider, entiteter, loggning |
 | Uppstart                 | Bara en anslutning öppnas                              | Hibernate startar och validerar entiteterna först               |
 
 Den största skillnaden är vem som gör jobbet. Med JDBC har jag full kontroll och ser exakt vilken SQL som
@@ -718,14 +749,12 @@ fakturan, och den visar alltid vad kunden faktiskt betalade vid besöket, även 
 
 ```
 src/main/java/org/example/vetclinic/
-├── Database.java      # Ger anslutningar via JPA (EntityManager) och JDBC (Connection), läser inloggning från .env
+├── Database.java      # JPA-konfiguration (PersistenceConfiguration), ger EntityManager och JDBC-Connection, läser .env
 ├── Main.java          # Startpunkt – testar anslutningen mot databasen
 ├── ListPetsJdbc.java  # Uppgift 7: listar alla djur med ren JDBC
 ├── ListPetsJpa.java   # Uppgift 7: listar alla djur med JPA/Hibernate
 ├── FindPetsJdbc.java  # Uppgift 8: söker djur på namn säkert med PreparedStatement
 └── Pet.java           # Uppgift 7: JPA-entitet för tabellen pet
-src/main/resources/META-INF/
-└── persistence.xml    # JPA-konfiguration (persistence unit "vetclinic")
 sql/
 ├── vetclinic.sql      # Skapar databasen, tabellerna och datan (uppgift 2–6)
 └── del_d.sql          # Uppgift 9: tabellen species, körs efter vetclinic.sql
@@ -744,6 +773,8 @@ En hjälpklass som de andra klasserna anropar när de behöver databasen. Den k�
 - **`getConnection()`** ger en öppen JDBC-`Connection`. Används av `ListPetsJdbc` och `FindPetsJdbc`.
 - **`createEntityManager()`** ger en JPA-`EntityManager`. Hibernate startas bara första gången och
   återanvänds sedan, eftersom det är långsamt att starta. Används av `Main` och `ListPetsJpa`.
+- **`createFactory()`** innehåller hela JPA-konfigurationen med `PersistenceConfiguration`: provider,
+  entiteter, inloggning, SQL-loggning och `validate`. Den ersätter `persistence.xml`.
 - **`close()`** stänger Hibernate när programmet är klart.
 
 ### `Main.java` – testar att uppkopplingen fungerar
@@ -868,7 +899,7 @@ docker exec -i -e MYSQL_PWD="$DB_PASSWORD" mysql mysql -u"$DB_USER" --default-ch
   `hibernate.hbm2ddl.auto=validate` och kontrollerar bara vid start att entiteterna (t.ex. `Pet`) stämmer
   med tabellerna.
 - **Ny entitet:** skapa en klass med `@Entity` och `@Table(name = "...")` och registrera den i
-  `persistence.xml` med `<class>org.example.vetclinic.Klassnamn</class>`.
+  `Database.createFactory()` med `.managedClass(Klassnamn.class)`.
 - **Köra `Main` från terminalen i stället för IntelliJ:**
   ```bash
   mvn compile

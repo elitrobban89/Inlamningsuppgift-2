@@ -2,7 +2,8 @@ package org.example.vetclinic;
 
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.EntityManagerFactory;
-import jakarta.persistence.Persistence;
+import jakarta.persistence.PersistenceConfiguration;
+import jakarta.persistence.PersistenceUnitTransactionType;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -40,14 +41,25 @@ public final class Database {
         }
     }
 
+    /**
+     * Startar JPA med PersistenceConfiguration (Jakarta Persistence 3.2) i stället för persistence.xml.
+     * All konfiguration står här i koden.
+     */
     private static EntityManagerFactory createFactory() {
         Map<String, String> env = loadDotEnv();
-        Map<String, Object> props = new HashMap<>();
-        props.put("jakarta.persistence.jdbc.url",
-                setting(env, "DB_URL", "jdbc:mysql://localhost:3306/vetclinic"));
-        props.put("jakarta.persistence.jdbc.user", setting(env, "DB_USER", null));
-        props.put("jakarta.persistence.jdbc.password", setting(env, "DB_PASSWORD", null));
-        return Persistence.createEntityManagerFactory("vetclinic", props);
+        return new PersistenceConfiguration("vetclinic")                              // persistence unit
+                .provider("org.hibernate.jpa.HibernatePersistenceProvider")           // Hibernate gör jobbet
+                .transactionType(PersistenceUnitTransactionType.RESOURCE_LOCAL)       // vi sköter transaktioner själva
+                .managedClass(Pet.class)                                              // entiteterna
+                .property(PersistenceConfiguration.JDBC_DRIVER, "com.mysql.cj.jdbc.Driver")
+                .property(PersistenceConfiguration.JDBC_URL,
+                        setting(env, "DB_URL", "jdbc:mysql://localhost:3306/vetclinic"))
+                .property(PersistenceConfiguration.JDBC_USER, setting(env, "DB_USER", null))
+                .property(PersistenceConfiguration.JDBC_PASSWORD, setting(env, "DB_PASSWORD", null))
+                .property("hibernate.show_sql", "true")                               // SQL-loggning
+                .property("hibernate.format_sql", "true")
+                .property("hibernate.hbm2ddl.auto", "validate")                       // SQL-skriptet skapar tabellerna
+                .createEntityManagerFactory();
     }
 
     /** Miljövariabel går före .env; saknas båda används standardvärdet. */
